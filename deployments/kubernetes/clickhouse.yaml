@@ -1,0 +1,160 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-init
+  namespace: observability
+data:
+  01-schema.sql: |
+    CREATE DATABASE IF NOT EXISTS observability;
+    USE observability;
+
+    CREATE TABLE IF NOT EXISTS logs (
+        timestamp DateTime64(3) CODEC(DoubleDelta),
+        level LowCardinality(String),
+        message String CODEC(ZSTD(1)),
+        service LowCardinality(String),
+        trace_id String CODEC(ZSTD(1)),
+        span_id String CODEC(ZSTD(1)),
+        attributes String CODEC(ZSTD(1))
+    )
+    ENGINE = MergeTree()
+    PARTITION BY toYYYYMMDD(timestamp)
+    ORDER BY (service, level, timestamp)
+    TTL toDateTime(timestamp) + INTERVAL 30 DAY;
+
+    CREATE TABLE IF NOT EXISTS metrics (
+        timestamp DateTime64(3) CODEC(DoubleDelta),
+        name LowCardinality(String),
+        value Float64 CODEC(Gorilla),
+        labels String CODEC(ZSTD(1)),
+        type LowCardinality(String)
+    )
+    ENGINE = MergeTree()
+    PARTITION BY toYYYYMMDD(timestamp)
+    ORDER BY (name, timestamp)
+    TTL toDateTime(timestamp) + INTERVAL 90 DAY;
+
+    CREATE TABLE IF NOT EXISTS traces (
+        trace_id String CODEC(ZSTD(1)),
+        span_id String CODEC(ZSTD(1)),
+        parent_span_id String CODEC(ZSTD(1)),
+        name LowCardinality(String),
+        service LowCardinality(String),
+        start_time DateTime64(6) CODEC(DoubleDelta),
+        end_time DateTime64(6) CODEC(DoubleDelta),
+        duration_ms Int64 CODEC(DoubleDelta),
+        status LowCardinality(String),
+        status_code Int32 CODEC(DoubleDelta),
+        attributes String CODEC(ZSTD(1)),
+        events String CODEC(ZSTD(1))
+    )
+    ENGINE = MergeTree()
+    PARTITION BY toYYYYMMDD(start_time)
+    ORDER BY (service, start_time, trace_id)
+    TTL toDateTime(start_time) + INTERVAL 14 DAY;
+
+    CREATE TABLE IF NOT EXISTS alerts (
+        id UUID DEFAULT generateUUIDv4(),
+        timestamp DateTime64(3) CODEC(DoubleDelta),
+        rule_name String,
+        severity LowCardinality(String),
+        message String CODEC(ZSTD(1)),
+        service LowCardinality(String),
+        status LowCardinality(String),
+        labels String CODEC(ZSTD(1)),
+        resolved_at Nullable(DateTime64(3))
+    )
+    ENGINE = MergeTree()
+    PARTITION BY toYYYYMMDD(timestamp)
+    ORDER BY (service, timestamp);
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: clickhouse-data
+  namespace: observability
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: standard
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  namespace: observability
+spec:
+  serviceName: clickhouse
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clickhouse
+  template:
+    metadata:
+      labels:
+        app: clickhouse
+    spec:
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:23.8
+          ports:
+            - containerPort: 8123
+              name: http
+            - containerPort: 9000
+              name: native
+          env:
+            - name: CLICKHOUSE_DB
+              value: observability
+            - name: CLICKHOUSE_USER
+              value: default
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/clickhouse
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 4Gi
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: clickhouse-data
+        - name: init
+          configMap:
+            name: clickhouse-init
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  namespace: observability
+spec:
+  selector:
+    app: clickhouse
+  ports:
+    - name: http
+      port: 8123
+      targetPort: 8123
+    - name: native
+      port: 9000
+      targetPort: 9000
+  clusterIP: None
