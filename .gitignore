@@ -44,9 +44,9 @@ dist/
 .env.local
 .env.*.local
 
-# Logs
-logs/
+# Log files
 *.log
+/logs/
 
 # Docker
 .docker/
