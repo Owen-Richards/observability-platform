@@ -307,7 +307,7 @@ func (am *AlertManager) storeAlert(alert *Alert) error {
 	}
 
 	labels, _ := json.Marshal(alert.Labels)
-	_, err := am.conn.Exec(context.Background(), `
+	err := am.conn.Exec(context.Background(), `
 		INSERT INTO alerts (id, timestamp, rule_name, severity, message, service, status, labels, resolved_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, alert.ID, alert.FiredAt, alert.RuleName, alert.Severity, alert.Message,

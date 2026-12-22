@@ -1,6 +1,13 @@
 # Lightweight Observability Platform
 
-A modern, lightweight observability platform providing unified logging, metrics, and distributed tracing capabilities. Built with Go, ClickHouse, React, and D3.js.
+A prototype that collects logs, metrics, and traces with Go services, stores them in ClickHouse, and shows them in a React dashboard.
+
+## Status
+
+This is an unfinished learning project. The Go services compile, but there are no automated tests and the full stack has not been verified end to end. Known gaps:
+
+- The OTLP gRPC trace endpoint is a stub that accepts requests and discards the data.
+- The dashboard is built on Create React App, and its production build currently fails on Node 24.
 
 ## Architecture
 
@@ -104,63 +111,6 @@ A modern, lightweight observability platform providing unified logging, metrics,
 - Configurable thresholds and conditions
 - Webhook notifications
 - Alert history and analytics
-
-## Comparison with Alternatives
-
-| Feature | This Platform | Datadog | Grafana Stack |
-|---------|--------------|---------|---------------|
-| **Logs** | Yes | Yes | Loki |
-| **Metrics** | Yes | Yes | Prometheus |
-| **Traces** | Yes | Yes | Tempo |
-| **Single Binary** | Modular | SaaS | Multiple |
-| **Storage** | ClickHouse | Proprietary | Multiple |
-| **Cost** | Self-hosted | Per-host pricing | Self-hosted |
-| **Setup** | Simple | None | Complex |
-| **Query Language** | SQL | Proprietary | LogQL/PromQL |
-| **Data Retention** | Configurable | Tiered pricing | Configurable |
-
-### When to Use This Platform
-
-**Choose this platform if you:**
-- Want full control over your observability data
-- Need cost-effective, self-hosted solution
-- Prefer SQL-based querying
-- Have moderate scale (< 1M events/second)
-- Want simple deployment and operations
-
-**Choose Datadog if you:**
-- Need enterprise features and support
-- Want zero infrastructure management
-- Have large, distributed teams
-- Need advanced APM features
-
-**Choose Grafana Stack if you:**
-- Already use Prometheus/Grafana
-- Need PromQL compatibility
-- Want flexible component selection
-- Have DevOps expertise for setup
-
-## Performance Characteristics
-
-### Ingestion Rates
-- **Logs**: ~100,000 logs/second per collector
-- **Metrics**: ~500,000 datapoints/second per collector
-- **Traces**: ~50,000 spans/second per collector
-
-### Query Performance
-- **Log search**: < 100ms for last hour, < 1s for 24h
-- **Metric queries**: < 50ms for most time ranges
-- **Trace lookup**: < 100ms by trace ID
-
-### Storage Efficiency
-- **Logs**: ~50 bytes/log (compressed)
-- **Metrics**: ~8 bytes/datapoint (with Gorilla encoding)
-- **Traces**: ~200 bytes/span (compressed)
-
-### Retention Defaults
-- Logs: 30 days
-- Metrics: 90 days (raw), 1 year (downsampled)
-- Traces: 14 days
 
 ## Getting Started
 
@@ -339,119 +289,6 @@ curl -X POST http://localhost:8083/v1/traces \
       "status_code": 200
     }]
   }'
-```
-
-## Dashboard Screenshots
-
-### Overview Dashboard
-```
-+------------------------------------------------------------------+
-|  OBSERVABILITY PLATFORM                                          |
-+------------------------------------------------------------------+
-|  [ Services: 12 ]  [ Spans: 1.2M ]  [ Avg Latency: 45ms ]       |
-|  [ Active Alerts: 2 ]                                            |
-+------------------------------------------------------------------+
-|                                                                  |
-|  ACTIVE ALERTS                                                   |
-|  +------------------------------------------------------------+  |
-|  | [CRITICAL] High Error Rate - payment-service               |  |
-|  | Error rate exceeded 5% threshold: 7.2%                     |  |
-|  +------------------------------------------------------------+  |
-|                                                                  |
-|  SERVICES                                                        |
-|  +--------------------+----------+-------------+                 |
-|  | Service            | Spans    | Avg Latency |                 |
-|  +--------------------+----------+-------------+                 |
-|  | api-gateway        | 450,000  | 12ms        |                 |
-|  | user-service       | 320,000  | 35ms        |                 |
-|  | order-service      | 280,000  | 85ms        |                 |
-|  +--------------------+----------+-------------+                 |
-+------------------------------------------------------------------+
-```
-
-### Log Viewer
-```
-+------------------------------------------------------------------+
-|  LOGS                                  [Service v] [Level v]     |
-|                                        [Search...        ] [GO]  |
-+------------------------------------------------------------------+
-|  2024-01-15 10:30:45.123 [INFO] api-gateway                      |
-|  Request processed successfully                                   |
-|  trace_id: abc123                                                |
-|                                                                  |
-|  2024-01-15 10:30:44.892 [ERROR] payment-service                 |
-|  Payment declined: insufficient funds                            |
-|  trace_id: def456  user_id: U-789                               |
-|                                                                  |
-|  2024-01-15 10:30:44.567 [WARN] order-service                    |
-|  Inventory low for product SKU-123                               |
-+------------------------------------------------------------------+
-```
-
-### Metrics Graph
-```
-+------------------------------------------------------------------+
-|  METRICS                                                         |
-|  http_request_duration_ms    [avg v]    [1h] [6h] [24h] [7d]    |
-+------------------------------------------------------------------+
-|                                                                  |
-|  120ms |                                    *                    |
-|        |                              *    * *                   |
-|   80ms |     *    *              *   * *  *   *                  |
-|        |    * *  * *   *    *   * * *                            |
-|   40ms |   *   **   * * *  * *  *                                |
-|        |  *          *   **                                      |
-|    0ms +------------------------------------------------> Time   |
-|        10:00    10:15    10:30    10:45    11:00                 |
-+------------------------------------------------------------------+
-```
-
-### Trace Waterfall
-```
-+------------------------------------------------------------------+
-|  TRACE: abc123def456789                                          |
-|  Duration: 245ms | Spans: 8 | Services: 4                        |
-+------------------------------------------------------------------+
-|                                                                  |
-|  api-gateway                                                     |
-|  [= GET /api/orders ====================================] 245ms  |
-|                                                                  |
-|    user-service                                                  |
-|    [= validate-token =====] 35ms                                 |
-|                                                                  |
-|    order-service                                                 |
-|              [= create-order ====================] 180ms         |
-|                                                                  |
-|      payment-service                                             |
-|                    [= process-payment =======] 120ms             |
-|                                                                  |
-|      notification-service                                        |
-|                                         [= send =] 25ms          |
-+------------------------------------------------------------------+
-```
-
-### Service Map
-```
-+------------------------------------------------------------------+
-|  SERVICE MAP                                                     |
-+------------------------------------------------------------------+
-|                                                                  |
-|                    +---------------+                             |
-|                    |  api-gateway  |                             |
-|                    +-------+-------+                             |
-|                           / \                                    |
-|                          /   \                                   |
-|            +-----------+     +------------+                      |
-|            | user-svc  |     | order-svc  |                      |
-|            +-----+-----+     +-----+------+                      |
-|                  |                / \                            |
-|                  |               /   \                           |
-|            +-----+-----+   +----+   +----+----+                  |
-|            | database  |   |payment| |notif.  |                  |
-|            +-----------+   +-------+ +---------+                 |
-|                                                                  |
-|  Legend: ---- normal  ==== high traffic  .... errors           |
-+------------------------------------------------------------------+
 ```
 
 ## Configuration
